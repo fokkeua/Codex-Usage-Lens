@@ -155,9 +155,16 @@ cp "$BIN_DIR/CodexUsageMenuBar" "$STAGED_MACOS/CodexUsageMenuBar"
 RESOURCE_BUNDLE="$BIN_DIR/CodexUsageMenuBar_CodexUsageMenuBar.bundle"
 [[ -d "$RESOURCE_BUNDLE" && ! -L "$RESOURCE_BUNDLE" ]] \
     || fail "localized resource bundle is missing or unsafe: $RESOURCE_BUNDLE"
+LOCALIZATION_ROOT="$RESOURCE_BUNDLE"
+# SwiftPM can emit either a flat bundle or a macOS bundle with Contents/Resources.
+if [[ -e "$RESOURCE_BUNDLE/Contents" || -L "$RESOURCE_BUNDLE/Contents" ]]; then
+    validate_directory_endpoint "$RESOURCE_BUNDLE/Contents"
+    LOCALIZATION_ROOT="$RESOURCE_BUNDLE/Contents/Resources"
+    validate_directory_endpoint "$LOCALIZATION_ROOT"
+fi
 cp -R "$RESOURCE_BUNDLE" "$STAGED_RESOURCES/"
 for language_code in en fr es de ru uk; do
-    LOCALIZATION_DIR="$RESOURCE_BUNDLE/$language_code.lproj"
+    LOCALIZATION_DIR="$LOCALIZATION_ROOT/$language_code.lproj"
     [[ -d "$LOCALIZATION_DIR" && ! -L "$LOCALIZATION_DIR" ]] \
         || fail "localization is missing or unsafe: $LOCALIZATION_DIR"
     cp -R "$LOCALIZATION_DIR" "$STAGED_RESOURCES/"

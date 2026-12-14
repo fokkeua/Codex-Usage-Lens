@@ -1888,3 +1888,52 @@ private func qaStateDocument(
     }
     """
 }
+
+@Test("Старый каталог получает GPT-6 офлайн один раз и сохраняет ручные тарифы при обновлении")
+@MainActor
+func migratesGPT6PricesWithoutOverwritingEdits() throws {
+    let storage = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: storage) }
+
+    let custom = ModelPrice(
+        modelPattern: "GPT-6.2-SOL*", inputPerMillion: 33,
+        cachedInputPerMillion: 2, outputPerMillion: 42
+    )
+    let old = Pricing.defaultPrices.filter { $0.modelPattern.hasPrefix("gpt-5.6") }
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .secondsSince1970
+    let json = String(decoding: try encoder.encode(old + [custom]), as: UTF8.self)
+    try Data(qaStateDocument(prices: json).utf8).write(to: storage.appendingPathComponent("state.json"))
+
+    let fetcher = QAPricingFetcher()
+    do {
+        let store = UsageStore(
+            storageDirectory: storage,
+            autoRefreshRealData: false,
+            officialPricingFetcher: { fetcher.completions.append($0) }
+        )
+        #expect(store.prices.count == old.count + 8)
+        #expect(Pricing.price(for: "gpt-6.2-sol", in: store.prices) == custom)
+        #expect(store.prices.filter { $0.modelPattern.hasPrefix("gpt-5.6") } == old)
+        let luna = try #require(Pricing.price(for: "gpt-6-luna", in: store.prices))
+        store.updatePriceValue(id: luna.id, keyPath: \.inputPerMillion, value: 0.77)
+        store.updateOfficialPrices()
+        let callback = try #require(fetcher.completions.first)
+        callback(.success(try OfficialPricingCatalog.parsePricing(pricingTableFixture)))
+        #expect(Pricing.price(for: "gpt-6.3-astra", in: store.prices)?.inputPerMillion == 9)
+        #expect(Pricing.price(for: "gpt-6.2-sol", in: store.prices) == custom)
+        #expect(Pricing.price(for: "gpt-6-luna", in: store.prices)?.inputPerMillion == 0.77)
+        #expect(store.prices.count == old.count + 8)
+        store.removePrice(id: luna.id)
+        store.flushState()
+    }
+
+    let reader = UsageStore(storageDirectory: storage, autoRefreshRealData: false)
+    #expect(reader.canPersist)
+    #expect(Pricing.price(for: "gpt-6-luna", in: reader.prices) == nil)
+    #expect(Pricing.price(for: "gpt-6.2-sol", in: reader.prices) == custom)
+    reader.resetPrices()
+    #expect(reader.prices == Pricing.defaultPrices)
+}

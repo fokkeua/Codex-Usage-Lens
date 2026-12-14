@@ -167,3 +167,85 @@ func modelPricePatternIsBoundedOnMutation() {
     #expect(price.modelPattern.utf8.count <= UsageLimits.maximumModelBytes)
     #expect(!price.modelPattern.isEmpty)
 }
+
+// Deliberately different Astra prices distinguish downloaded values from defaults.
+let pricingTableFixture = """
+### Standard pricing data
+
+| Model | Short context input | Short context output | Short context cached input | Short context 30m write | Short context 12h write |
+| --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | $9.00 | $45.00 | $0.45 | $11.30 | $22.50 |
+| gpt-6.2-sol | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 |
+| gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 | $2.50 |
+| gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 |
+| gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 |
+| gpt-6-astra | $10.00 | $50.00 | $1.00 | $12.50 | $25.00 |
+| gpt-6.1-sol | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 |
+| gpt-6-sol | $2.00 | $10.00 | $0.20 | $2.50 | $5.00 |
+| gpt-5.6-sol | $5.00 | $30.00 | $0.50 | $6.25 | $12.50 |
+| gpt-5.6-terra | $2.00 | $12.00 | $0.20 | $2.50 | $5.00 |
+| gpt-5.6-luna | $0.20 | $1.20 | $0.02 | $0.25 | $0.50 |
+| other-model | - | - | - | - | - |
+
+### Fast pricing data
+| gpt-6.3-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 |
+"""
+
+@Test("Встроенные цены GPT-6 различают поколения, кэш и снимки моделей")
+func gpt6ModelPrices() throws {
+    let catalog = Pricing.compiledCatalog(from: Pricing.defaultPrices)
+    let rates: [(String, Double, Double, Double, Double)] = [
+        ("gpt-6.3-astra", 8, 0.40, 10, 40),
+        ("gpt-6.2-astra", 8, 0.40, 10, 40),
+        ("gpt-6.2-sol", 2, 0.10, 2.50, 10),
+        ("gpt-6.1-sol", 2, 0.10, 2.50, 10),
+        ("gpt-6.1-terra", 1, 0.05, 1.25, 5),
+        ("gpt-6-astra", 10, 1, 12.50, 50),
+        ("gpt-6-sol", 2, 0.20, 2.50, 10),
+        ("gpt-6-luna", 0.10, 0.01, 0.125, 0.50),
+    ]
+    for (model, input, cached, write, output) in rates {
+        let price = try #require(catalog.price(for: model))
+        #expect(price.inputPerMillion == input)
+        #expect(price.cachedInputPerMillion == cached)
+        #expect(price.cacheWritePerMillion == write)
+        #expect(price.outputPerMillion == output)
+        #expect(catalog.price(for: model.uppercased() + "-2026-12-01") == price)
+    }
+    #expect(catalog.price(for: "gpt-6") == nil)
+    #expect(catalog.price(for: "gpt-6.3-other") == nil)
+    #expect(catalog.price(for: "codex-auto-review") == nil)
+}
+
+@Test("Для GPT-6 долгий контекст начинается строго после 272 000 входных токенов")
+func gpt6LongContextBoundaryAndFastTier() throws {
+    var record = UsageRecord(
+        timestamp: Date(),
+        model: "GPT-6.2-SOL",
+        inputTokens: 272_000,
+        cachedInputTokens: 100_000,
+        cacheWriteTokens: 20_000,
+        outputTokens: 10_000,
+        source: "test"
+    )
+    let standard = try #require(Pricing.cost(for: record, prices: Pricing.defaultPrices))
+    #expect(abs(standard - 0.464) < 0.000_001)
+
+    record.inputTokens += 1
+    record.serviceTier = "fast"
+    let fast = try #require(Pricing.cost(for: record, prices: Pricing.defaultPrices))
+    #expect(abs(fast - 1.756008) < 0.000_001)
+}
+
+@Test("У всех демо-моделей GPT-6 есть цена и свой стабильный цвет")
+func gpt6DemoCoverage() throws {
+    let demo = try DemoUsageSource().load()
+    let models = Set(demo.map(\.model))
+    #expect(models.count == 8)
+    #expect(Set(models.map { ModelPalette.color(for: $0) }).count == models.count)
+    let catalog = Pricing.compiledCatalog(from: Pricing.defaultPrices)
+    for model in models {
+        #expect(catalog.price(for: model) != nil)
+        #expect(ModelPalette.color(for: model) == ModelPalette.color(for: model.uppercased() + "-2026-12-01"))
+    }
+}

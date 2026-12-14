@@ -180,7 +180,7 @@
 "Модель / шаблон" = "Modelo / patrón";
 "Удалить" = "Eliminar";
 "Открывает подтверждение удаления строки цены" = "Abre la confirmación para eliminar la fila de precios";
-"Например, gpt-5*" = "Por ejemplo, gpt-5*";
+"Например, gpt-6*" = "Por ejemplo, gpt-6*";
 "Модель или шаблон цены" = "Modelo o patrón de precio";
 "Звёздочка в конце означает префикс модели" = "Un asterisco final indica un prefijo de modelo";
 "Запись кэша" = "Escritura de caché";
@@ -266,7 +266,7 @@
 "Live token events через localhost" = "Eventos de tokens en directo mediante localhost";
 "Запрашивается через Codex app-server…" = "Solicitando mediante Codex app-server…";
 "Сканируется ~/.codex/sessions без чтения текстов запросов…" = "Analizando ~/.codex/sessions sin leer el texto de los mensajes…";
-"Загрузка официальных страниц моделей…" = "Cargando páginas oficiales de modelos…";
+"Загрузка официальной таблицы цен…" = "Cargando las tarifas oficiales…";
 "Дождитесь завершения обновления таблицы цен." = "Espera a que termine la actualización de la tabla de precios.";
 "Детализированные данные очищены" = "Datos detallados borrados";
 "Восстановлена встроенная таблица" = "Tabla integrada restaurada";

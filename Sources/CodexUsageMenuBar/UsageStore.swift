@@ -320,6 +320,9 @@ final class UsageStore: ObservableObject {
             of: persistedState()
         )
         hasCompletedInitialization = true
+        if case .loaded(pricingRevision: 0) = loadResult, canPersist {
+            addGPT6PricesIfNeeded()
+        }
         guard autoRefreshRealData else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -721,6 +724,23 @@ final class UsageStore: ObservableObject {
         )
     }
 
+    private func addGPT6PricesIfNeeded() {
+        // Upgrade existing tables offline, without restoring intentionally empty
+        // tables or replacing a custom row with the same pattern.
+        guard !prices.isEmpty else { return }
+        let patterns = Set(prices.map { $0.modelPattern.lowercased() })
+        let missing = Pricing.gpt6Prices.filter { !patterns.contains($0.modelPattern) }
+        let available = max(0, UsageStateLimits.maximumPrices - prices.count)
+        let additions = Array(missing.prefix(available))
+        guard !additions.isEmpty else { return }
+        commitPriceMutation(
+            additions + prices,
+            safeAdditionalBytes: Self.conservativePricesSize(additions),
+            failurePrefix: "Новые модели не добавлены",
+            retry: { [weak self] in self?.addGPT6PricesIfNeeded() }
+        )
+    }
+
     func updateOfficialPrices(force: Bool = true) {
         guard requireWritablePersistence() else { return }
         if deferPersistenceMutationIfNeeded({ [weak self] in
@@ -728,10 +748,10 @@ final class UsageStore: ObservableObject {
         }) {
             return
         }
-        guard !isUpdatingPrices else { return }
+        guard !isUpdatingPrices, force || !prices.isEmpty else { return }
         if
             !force,
-            let lastUpdated = prices.compactMap(\.lastUpdated).max(),
+            let lastUpdated = prices.compactMap(\.lastUpdated).min(),
             Date().timeIntervalSince(lastUpdated) < 6 * 60 * 60
         {
             priceUpdateHasError = false
@@ -743,7 +763,7 @@ final class UsageStore: ObservableObject {
         priceOperationGeneration &+= 1
         let operationGeneration = priceOperationGeneration
         priceUpdateHasError = false
-        priceUpdateStatus = "Загрузка официальных страниц моделей…"
+        priceUpdateStatus = "Загрузка официальной таблицы цен…"
         officialPricingFetcher { [weak self] result in
             self?.applyOfficialPriceResult(
                 result,
@@ -783,8 +803,9 @@ final class UsageStore: ObservableObject {
             var reachedPriceLimit = false
             for price in fetched {
                 if let index = mergedPrices.firstIndex(where: {
-                    $0.modelPattern == price.modelPattern
+                    $0.modelPattern.caseInsensitiveCompare(price.modelPattern) == .orderedSame
                 }) {
+                    guard mergedPrices[index].sourceURL != nil else { continue }
                     var updated = price
                     updated.id = mergedPrices[index].id
                     mergedPrices[index] = updated
@@ -1216,6 +1237,9 @@ final class UsageStore: ObservableObject {
         }
         var nextPrices = prices
         nextPrices[index].modelPattern = value
+        guard nextPrices[index].modelPattern != prices[index].modelPattern else { return }
+        nextPrices[index].sourceURL = nil
+        nextPrices[index].lastUpdated = nil
         commitPriceMutation(
             nextPrices,
             safeAdditionalBytes:
@@ -1249,6 +1273,9 @@ final class UsageStore: ObservableObject {
         }
         var nextPrices = prices
         nextPrices[index][keyPath: keyPath] = value
+        guard nextPrices[index][keyPath: keyPath] != prices[index][keyPath: keyPath] else { return }
+        nextPrices[index].sourceURL = nil
+        nextPrices[index].lastUpdated = nil
         commitPriceMutation(
             nextPrices,
             safeAdditionalBytes: 64,
@@ -1729,7 +1756,7 @@ final class UsageStore: ObservableObject {
                     "Последняя синхронизация "
                     + fetchedAt.formatted(date: .abbreviated, time: .shortened)
             }
-            return .loaded
+            return .loaded(pricingRevision: state.pricingRevision)
         } catch StatePersistenceError.posix(let code)
             where code == ENOENT
         {
@@ -3020,6 +3047,7 @@ private struct MenuSummaryCache {
 
 private struct PersistedState: Codable, Sendable {
     var schemaVersion: Int?
+    var pricingRevision = 1
     var records: [UsageRecord]
     var prices: [ModelPrice]
     var sourceKind: UsageSourceKind
@@ -3030,6 +3058,7 @@ private struct PersistedState: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion
+        case pricingRevision
         case records
         case prices
         case sourceKind
@@ -3065,6 +3094,7 @@ private struct PersistedState: Codable, Sendable {
             Int.self,
             forKey: .schemaVersion
         )
+        pricingRevision = try container.decodeIfPresent(Int.self, forKey: .pricingRevision) ?? 0
         guard
             schemaVersion.map({ (1...4).contains($0) }) ?? true
         else {
@@ -3134,6 +3164,7 @@ private struct PersistedState: Codable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(schemaVersion, forKey: .schemaVersion)
+        try container.encode(pricingRevision, forKey: .pricingRevision)
         try container.encode(records, forKey: .records)
         try container.encode(prices, forKey: .prices)
         try container.encode(sourceKind, forKey: .sourceKind)
@@ -3624,7 +3655,7 @@ private extension KeyedDecodingContainer {
 
 private enum StateLoadResult {
     case missing
-    case loaded
+    case loaded(pricingRevision: Int)
     case corrupt(reason: String, backupName: String?)
 }
 

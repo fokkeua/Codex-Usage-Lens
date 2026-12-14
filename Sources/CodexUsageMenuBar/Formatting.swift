@@ -177,6 +177,17 @@ extension Color {
 }
 
 enum ModelPalette {
+    private static let gpt6Colors: [(model: String, color: Color)] = [
+        ("gpt-6.3-astra", Color(red: 0.52, green: 0.23, blue: 0.86)),
+        ("gpt-6.2-astra", Color(red: 0.82, green: 0.30, blue: 0.55)),
+        ("gpt-6-astra", Color(red: 0.60, green: 0.28, blue: 0.44)),
+        ("gpt-6.2-sol", Color(red: 0.03, green: 0.62, blue: 0.82)),
+        ("gpt-6.1-sol", Color(red: 0.37, green: 0.42, blue: 0.86)),
+        ("gpt-6-sol", Color(red: 0.19, green: 0.36, blue: 0.55)),
+        ("gpt-6.1-terra", Color(red: 0.85, green: 0.57, blue: 0.07)),
+        ("gpt-6-luna", Color(red: 0.26, green: 0.65, blue: 0.30)),
+    ]
+
     private static let fallback: [Color] = [
         Color(red: 0.18, green: 0.57, blue: 0.72),
         Color(red: 0.37, green: 0.42, blue: 0.86),
@@ -191,7 +202,10 @@ enum ModelPalette {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
-        if normalized.contains("gpt-5.6-sol") {
+        if let match = gpt6Colors.first(where: { normalized.hasPrefix($0.model) }) {
+            return match.color
+        }
+        if normalized == "gpt-5.6" || normalized.contains("gpt-5.6-sol") {
             return .usageBlue
         }
         if normalized.contains("gpt-5.6-luna") {

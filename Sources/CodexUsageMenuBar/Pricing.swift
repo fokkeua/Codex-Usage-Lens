@@ -1,50 +1,48 @@
 import Foundation
 
 enum Pricing {
-    static let officialPricingURL = URL(string: "https://developers.openai.com/api/docs/models/compare")!
+    static let officialPricingURL = URL(string: "https://developers.openai.com/api/docs/pricing")!
 
-    static let defaultPrices: [ModelPrice] = [
+    // Standard USD per million tokens, including 30-minute cache writes.
+    // Keep the model patterns here authoritative for both offline and live prices.
+    static let gpt6Prices: [ModelPrice] = [
+        rate("gpt-6.3-astra*", input: 8, cached: 0.40, write: 10, output: 40),
+        rate("gpt-6.2-sol*", input: 2, cached: 0.10, write: 2.50, output: 10),
+        rate("gpt-6.2-astra*", input: 8, cached: 0.40, write: 10, output: 40),
+        rate("gpt-6.1-sol*", input: 2, cached: 0.10, write: 2.50, output: 10),
+        rate("gpt-6.1-terra*", input: 1, cached: 0.05, write: 1.25, output: 5),
+        rate("gpt-6-astra*", input: 10, cached: 1, write: 12.50, output: 50),
+        rate("gpt-6-sol*", input: 2, cached: 0.20, write: 2.50, output: 10),
+        rate("gpt-6-luna*", input: 0.10, cached: 0.01, write: 0.125, output: 0.50),
+    ]
+
+    static let defaultPrices: [ModelPrice] = gpt6Prices + [
+        rate("gpt-5.6-sol*", input: 5, cached: 0.50, write: 6.25, output: 30),
+        rate("gpt-5.6", input: 5, cached: 0.50, write: 6.25, output: 30),
+        rate("gpt-5.6-terra*", input: 2, cached: 0.20, write: 2.50, output: 12),
+        rate("gpt-5.6-luna*", input: 0.20, cached: 0.02, write: 0.25, output: 1.20),
+    ]
+
+    static func modelID(for price: ModelPrice) -> String {
+        let pattern = price.modelPattern
+        if pattern == "gpt-5.6" { return "gpt-5.6-sol" }
+        return pattern.hasSuffix("*") ? String(pattern.dropLast()) : pattern
+    }
+
+    private static func rate(
+        _ pattern: String, input: Double, cached: Double, write: Double, output: Double
+    ) -> ModelPrice {
         ModelPrice(
-            modelPattern: "gpt-5.6-sol*",
-            inputPerMillion: 5.00,
-            cachedInputPerMillion: 0.50,
-            cacheWritePerMillion: 6.25,
-            outputPerMillion: 30.00,
-            sourceURL: "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
-            lastUpdated: Date(timeIntervalSince1970: 1_774_483_200),
-            priorityMultiplier: 2
-        ),
-        ModelPrice(
-            modelPattern: "gpt-5.6",
-            inputPerMillion: 5.00,
-            cachedInputPerMillion: 0.50,
-            cacheWritePerMillion: 6.25,
-            outputPerMillion: 30.00,
-            sourceURL: "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
-            lastUpdated: Date(timeIntervalSince1970: 1_774_483_200),
-            priorityMultiplier: 2
-        ),
-        ModelPrice(
-            modelPattern: "gpt-5.6-terra*",
-            inputPerMillion: 2.50,
-            cachedInputPerMillion: 0.25,
-            cacheWritePerMillion: 3.125,
-            outputPerMillion: 15.00,
-            sourceURL: "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
-            lastUpdated: Date(timeIntervalSince1970: 1_774_483_200),
-            priorityMultiplier: 2
-        ),
-        ModelPrice(
-            modelPattern: "gpt-5.6-luna*",
-            inputPerMillion: 1.00,
-            cachedInputPerMillion: 0.10,
-            cacheWritePerMillion: 1.25,
-            outputPerMillion: 6.00,
-            sourceURL: "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
-            lastUpdated: Date(timeIntervalSince1970: 1_774_483_200),
+            modelPattern: pattern,
+            inputPerMillion: input,
+            cachedInputPerMillion: cached,
+            cacheWritePerMillion: write,
+            outputPerMillion: output,
+            sourceURL: officialPricingURL.absoluteString,
+            lastUpdated: Date(timeIntervalSince1970: 1_797_206_400), // 2026-12-14 UTC
             priorityMultiplier: 2
         )
-    ]
+    }
 
     static func price(for model: String, in prices: [ModelPrice]) -> ModelPrice? {
         CompiledPricingCatalog(prices: prices).price(for: model)
@@ -65,10 +63,10 @@ enum Pricing {
 
     static func cost(for record: UsageRecord, price: ModelPrice) -> Double {
         let million = 1_000_000.0
-        // Published GPT-5.6 pricing applies higher rates to a whole request
-        // when its input exceeds 272K tokens.
-        let longContext = record.model.lowercased().hasPrefix("gpt-5.6")
-            && record.inputTokens > 272_000
+        // Above 272K input tokens, long-context rates apply to the entire request.
+        let model = record.model.lowercased()
+        let longContext = record.inputTokens > 272_000
+            && (model.hasPrefix("gpt-5.6") || model.hasPrefix("gpt-6-") || model.hasPrefix("gpt-6."))
         let inputMultiplier = longContext ? 2.0 : 1.0
         let outputMultiplier = longContext ? 1.5 : 1.0
         let tier = record.serviceTier?.lowercased() ?? "default"
@@ -178,105 +176,83 @@ enum OfficialPricingCatalog {
     static let maximumPricePerMillion = 10_000.0
     static let officialHost = "developers.openai.com"
 
-    private static let pages: [(pattern: String, url: URL)] = [
-        ("gpt-5.6-sol*", URL(string: "https://developers.openai.com/api/docs/models/gpt-5.6-sol")!),
-        ("gpt-5.6", URL(string: "https://developers.openai.com/api/docs/models/gpt-5.6-sol")!),
-        ("gpt-5.6-terra*", URL(string: "https://developers.openai.com/api/docs/models/gpt-5.6-terra")!),
-        ("gpt-5.6-luna*", URL(string: "https://developers.openai.com/api/docs/models/gpt-5.6-luna")!),
-    ]
+    static let tableURL = Pricing.officialPricingURL.appendingPathExtension("md")
 
     static func fetch(
         completion: @escaping @MainActor @Sendable (
             Result<[ModelPrice], Error>
         ) -> Void
     ) {
-        let group = DispatchGroup()
-        let accumulator = PricingFetchAccumulator()
-        let pagesByURL = Dictionary(grouping: pages, by: \.url)
-
-        for (url, matchingPages) in pagesByURL {
-            group.enter()
-            BoundedPricingPageLoader.load(
-                url: url,
-                maximumBytes: maximumResponseSize
-            ) { result in
-                defer { group.leave() }
-                do {
-                    let data = try result.get()
-                    guard let html = String(data: data, encoding: .utf8) else {
-                        throw PricingCatalogError.unreadable
-                    }
-                    let values = try parsePricing(html)
-                    let cacheWrite = values.input * 1.25
-                    guard isValidPrice(cacheWrite) else {
-                        throw PricingCatalogError.invalidPrice
-                    }
-                    let fetchedAt = Date()
-                    accumulator.append(
-                        matchingPages.map { page in
-                            ModelPrice(
-                                modelPattern: page.pattern,
-                                inputPerMillion: values.input,
-                                cachedInputPerMillion: values.cached,
-                                cacheWritePerMillion: cacheWrite,
-                                outputPerMillion: values.output,
-                                sourceURL: url.absoluteString,
-                                lastUpdated: fetchedAt,
-                                priorityMultiplier: 2
-                            )
-                        }
-                    )
-                } catch {
-                    accumulator.record(error)
+        BoundedPricingPageLoader.load(url: tableURL, maximumBytes: maximumResponseSize) { result in
+            let prices = Result {
+                let data = try result.get()
+                guard let markdown = String(data: data, encoding: .utf8) else {
+                    throw PricingCatalogError.unreadable
                 }
+                return try parsePricing(markdown)
             }
-        }
-
-        group.notify(queue: .main) {
-            MainActor.assumeIsolated {
-                let (fetched, firstError) = accumulator.snapshot()
-                if fetched.count == pages.count {
-                    let ordering = pages.map(\.pattern)
-                    completion(.success(fetched.sorted {
-                        (ordering.firstIndex(of: $0.modelPattern) ?? 99)
-                            < (ordering.firstIndex(of: $1.modelPattern) ?? 99)
-                    }))
-                } else {
-                    completion(.failure(firstError ?? PricingCatalogError.unreadable))
-                }
-            }
+            DispatchQueue.main.async { completion(prices) }
         }
     }
 
-    static func parsePricing(_ html: String) throws -> (input: Double, cached: Double, output: Double) {
-        func value(after label: String) -> Double? {
-            let escaped = NSRegularExpression.escapedPattern(for: label)
-            let pattern =
-                #"<div>\#(escaped)</div><div[^>]*>\$([0-9]{1,6}(?:\.[0-9]{1,6})?)</div>"#
+    static func parsePricing(_ markdown: String) throws -> [ModelPrice] {
+        // The same models recur in Fast, Batch and other tables. Only the first
+        // Standard table has the short-context rates used by the editor.
+        let lines = markdown.split(whereSeparator: \.isNewline)
+        guard let heading = lines.firstIndex(of: "### Standard pricing data") else {
+            throw PricingCatalogError.unexpectedPage
+        }
+        let table = lines.dropFirst(heading + 1).prefix { $0.hasPrefix("|") && $0.hasSuffix("|") }
+        func cells(_ line: Substring) -> [String] {
+            line.dropFirst().dropLast()
+                .split(separator: "|", maxSplits: 32, omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let expected = [
+            "Model", "Short context input", "Short context output",
+            "Short context cached input", "Short context 30m write",
+        ]
+        guard let header = table.first else { throw PricingCatalogError.unexpectedPage }
+        let columns = cells(header)
+        guard columns.starts(with: expected), columns.count <= 32 else {
+            throw PricingCatalogError.unexpectedPage
+        }
+
+        func amount(_ cell: String) throws -> Double {
             guard
-                let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-                let match = regex.firstMatch(
-                    in: html,
-                    range: NSRange(html.startIndex..., in: html)
-                ),
-                let range = Range(match.range(at: 1), in: html)
-            else {
-                return nil
-            }
-            guard let value = Double(html[range]), isValidPrice(value) else {
-                return nil
-            }
+                cell.wholeMatch(of: #/\$[0-9]{1,6}(?:\.[0-9]{1,6})?/#) != nil,
+                let value = Double(cell.dropFirst()),
+                isValidPrice(value)
+            else { throw PricingCatalogError.invalidPrice }
             return value
         }
 
-        guard
-            let input = value(after: "Input"),
-            let cached = value(after: "Cached input"),
-            let output = value(after: "Output")
-        else {
-            throw PricingCatalogError.unexpectedPage
+        let fetchedAt = Date()
+        let supported = Set(Pricing.defaultPrices.map(Pricing.modelID))
+        var rows: [String: [String]] = [:]
+        for line in table.dropFirst(2) {
+            let row = cells(line)
+            guard let model = row.first, supported.contains(model) else { continue }
+            guard row.count == columns.count, rows[model] == nil else {
+                throw PricingCatalogError.unexpectedPage
+            }
+            rows[model] = row
         }
-        return (input, cached, output)
+        return try Pricing.defaultPrices.map { price in
+            guard let row = rows[Pricing.modelID(for: price)] else {
+                throw PricingCatalogError.unexpectedPage
+            }
+            return try ModelPrice(
+                modelPattern: price.modelPattern,
+                inputPerMillion: amount(row[1]),
+                cachedInputPerMillion: amount(row[3]),
+                cacheWritePerMillion: amount(row[4]),
+                outputPerMillion: amount(row[2]),
+                sourceURL: Pricing.officialPricingURL.absoluteString,
+                lastUpdated: fetchedAt,
+                priorityMultiplier: price.priorityMultiplier
+            )
+        }
     }
 
     static func isValidPrice(_ value: Double) -> Bool {
@@ -322,7 +298,7 @@ enum OfficialPricingCatalog {
         else {
             throw PricingCatalogError.unexpectedOrigin
         }
-        guard response.mimeType?.lowercased() == "text/html" else {
+        guard response.mimeType?.lowercased() == "text/markdown" else {
             throw PricingCatalogError.unexpectedContentType
         }
         let expectedLength = response.expectedContentLength
@@ -480,32 +456,6 @@ final class BoundedPricingPageLoader:
     }
 }
 
-private final class PricingFetchAccumulator: @unchecked Sendable {
-    private let lock = NSLock()
-    private var prices: [ModelPrice] = []
-    private var firstError: Error?
-
-    func append(_ newPrices: [ModelPrice]) {
-        lock.lock()
-        prices.append(contentsOf: newPrices)
-        lock.unlock()
-    }
-
-    func record(_ error: Error) {
-        lock.lock()
-        if firstError == nil {
-            firstError = error
-        }
-        lock.unlock()
-    }
-
-    func snapshot() -> ([ModelPrice], Error?) {
-        lock.lock()
-        defer { lock.unlock() }
-        return (prices, firstError)
-    }
-}
-
 enum PricingCatalogError: LocalizedError, Equatable {
     case unreadable
     case unexpectedPage
@@ -518,15 +468,15 @@ enum PricingCatalogError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unreadable:
-            "Не удалось загрузить официальные страницы цен."
+            "Не удалось загрузить официальную таблицу цен."
         case .unexpectedPage:
-            "Формат официальной страницы цен изменился; сохранена предыдущая таблица."
+            "Формат официальной таблицы цен изменился. Сохранены предыдущие цены."
         case .invalidStatus(let status):
-            "Официальная страница цен вернула HTTP \(status); сохранена предыдущая таблица."
+            "Официальная страница цен вернула HTTP \(status). Сохранена предыдущая таблица."
         case .unexpectedOrigin:
             "Страница цен перенаправлена за пределы официального HTTPS-хоста."
         case .unexpectedContentType:
-            "Официальная страница цен вернула не HTML; сохранена предыдущая таблица."
+            "Таблица цен пришла в неожиданном формате. Сохранены предыдущие цены."
         case .responseTooLarge:
             "Официальная страница цен превышает лимит 2 МБ."
         case .invalidPrice:

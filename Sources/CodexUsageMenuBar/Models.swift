@@ -7,7 +7,8 @@ enum UsageLimits {
     static let maximumLogicalLineBytes = 1024 * 1024
     static let maximumSessionFiles = 20_000
     static let maximumSessionEntries = 100_000
-    static let maximumSessionAggregateBytes = 512 * 1024 * 1024
+    static let maximumSessionFileBytes = 512 * 1024 * 1024
+    static let maximumSessionAggregateBytes = 2 * 1024 * 1024 * 1024
     static let maximumFlattenedFields = 256
     static let maximumNestingDepth = 32
     // Allows 100k normalized rows with up to 18 members plus their row/root

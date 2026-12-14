@@ -1392,17 +1392,15 @@ func pricingRedirectAllowsOnlyExactOfficialOrigin() throws {
     #expect(!OfficialPricingCatalog.isOfficialOrigin(nil))
 }
 
-@Test("Pricing response требует 2xx, official HTTPS HTML и bounded length")
+@Test("Pricing response требует 2xx, official HTTPS Markdown и bounded length")
 func pricingResponseValidationRejectsUntrustedResponses() throws {
-    let expectedURL = try #require(
-        URL(string: "https://developers.openai.com/api/docs/models/test")
-    )
+    let expectedURL = OfficialPricingCatalog.tableURL
     let valid = try #require(HTTPURLResponse(
         url: expectedURL,
         statusCode: 200,
         httpVersion: "HTTP/1.1",
         headerFields: [
-            "Content-Type": "text/html; charset=utf-8",
+            "Content-Type": "text/markdown; charset=utf-8",
             "Content-Length": "100",
         ]
     ))
@@ -1417,7 +1415,7 @@ func pricingResponseValidationRejectsUntrustedResponses() throws {
                 url: expectedURL,
                 statusCode: 500,
                 httpVersion: nil,
-                headerFields: ["Content-Type": "text/html"]
+                headerFields: ["Content-Type": "text/markdown"]
             )),
             .invalidStatus(500)
         ),
@@ -1426,7 +1424,7 @@ func pricingResponseValidationRejectsUntrustedResponses() throws {
                 url: URL(string: "https://example.com/pricing")!,
                 statusCode: 200,
                 httpVersion: nil,
-                headerFields: ["Content-Type": "text/html"]
+                headerFields: ["Content-Type": "text/markdown"]
             )),
             .unexpectedOrigin
         ),
@@ -1438,7 +1436,7 @@ func pricingResponseValidationRejectsUntrustedResponses() throws {
                 )!,
                 statusCode: 200,
                 httpVersion: nil,
-                headerFields: ["Content-Type": "text/html"]
+                headerFields: ["Content-Type": "text/markdown"]
             )),
             .unexpectedOrigin
         ),
@@ -1450,7 +1448,7 @@ func pricingResponseValidationRejectsUntrustedResponses() throws {
                 )!,
                 statusCode: 200,
                 httpVersion: nil,
-                headerFields: ["Content-Type": "text/html"]
+                headerFields: ["Content-Type": "text/markdown"]
             )),
             .unexpectedOrigin
         ),
@@ -1469,7 +1467,7 @@ func pricingResponseValidationRejectsUntrustedResponses() throws {
                 statusCode: 200,
                 httpVersion: nil,
                 headerFields: [
-                    "Content-Type": "text/html",
+                    "Content-Type": "text/markdown",
                     "Content-Length":
                         String(OfficialPricingCatalog.maximumResponseSize + 1),
                 ]
@@ -1559,13 +1557,9 @@ func pricingParserRejectsUnsafeNumericValues() throws {
         "999999999999999999999999",
     ]
     for input in invalidInputs {
-        let html = """
-        <div>Input</div><div>$\(input)</div>
-        <div>Cached input</div><div>$0.50</div>
-        <div>Output</div><div>$30.00</div>
-        """
-        #expect(throws: PricingCatalogError.self) {
-            try OfficialPricingCatalog.parsePricing(html)
+        let markdown = pricingTableFixture.replacingOccurrences(of: "$9.00", with: "$\(input)")
+        #expect(throws: PricingCatalogError.invalidPrice) {
+            try OfficialPricingCatalog.parsePricing(markdown)
         }
     }
 }

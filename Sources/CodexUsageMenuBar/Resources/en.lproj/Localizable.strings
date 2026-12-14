@@ -180,7 +180,7 @@
 "Модель / шаблон" = "Model / pattern";
 "Удалить" = "Delete";
 "Открывает подтверждение удаления строки цены" = "Opens confirmation for deleting the price row";
-"Например, gpt-5*" = "For example, gpt-5*";
+"Например, gpt-6*" = "For example, gpt-6*";
 "Модель или шаблон цены" = "Price model or pattern";
 "Звёздочка в конце означает префикс модели" = "A trailing asterisk denotes a model prefix";
 "Запись кэша" = "Cache write";
@@ -266,7 +266,7 @@
 "Live token events через localhost" = "Live token events through localhost";
 "Запрашивается через Codex app-server…" = "Requesting through Codex app-server…";
 "Сканируется ~/.codex/sessions без чтения текстов запросов…" = "Scanning ~/.codex/sessions without reading prompt text…";
-"Загрузка официальных страниц моделей…" = "Loading official model pages…";
+"Загрузка официальной таблицы цен…" = "Loading official pricing…";
 "Дождитесь завершения обновления таблицы цен." = "Wait for the pricing table update to finish.";
 "Детализированные данные очищены" = "Detailed data cleared";
 "Восстановлена встроенная таблица" = "Built-in table restored";

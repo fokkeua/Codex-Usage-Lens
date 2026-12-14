@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Built-in rates and chart colors for GPT-6.3 Astra, GPT-6.2 Astra and Sol,
+  GPT-6.1 Sol and Terra, and GPT-6 Astra, Sol, and Luna.
 - The menu, dashboard, and settings now follow the macOS light or dark
   appearance automatically.
 - The About window now includes a product overview, privacy note, dynamic
@@ -16,6 +18,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The local scanner accepts up to 2 GiB of JSONL per scan and retains the
+  512 MiB limit for a single file.
 - The status-panel opens to the right of its menu-bar icon when screen space
   allows, while remaining clamped inside the active display.
 - Dashboard and Settings now share the menu's system typography, SF Symbols,
@@ -23,6 +27,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Price refresh now reads OpenAI's Standard pricing table, including 30-minute
+  cache writes, and preserves manually edited prices.
 - The menu now prefers the active Codex rate-limit plan over the generic
   ChatGPT account label and displays the Pro tiers as Pro 5x or Pro 20x.
 

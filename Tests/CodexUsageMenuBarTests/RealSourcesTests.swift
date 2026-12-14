@@ -557,6 +557,19 @@ func localScanEnforcesResourceLimits() throws {
     let sparse = directory.appendingPathComponent("sparse.jsonl")
     #expect(FileManager.default.createFile(atPath: sparse.path, contents: nil))
     let sparseHandle = try FileHandle(forWritingTo: sparse)
+    try sparseHandle.truncate(atOffset: UInt64(UsageLimits.maximumSessionFileBytes + 1))
+    let tooLarge = LocalSessionError.fileTooLarge(maximumBytes: UsageLimits.maximumSessionFileBytes)
+    for scan in [
+        { try CodexLocalSessionSource.scan(files: [sparse]) },
+        { try CodexLocalSessionSource.scan(root: directory) },
+    ] {
+        do {
+            _ = try scan()
+            Issue.record("oversized session file unexpectedly accepted")
+        } catch let error as LocalSessionError {
+            #expect(error.errorDescription == tooLarge.errorDescription)
+        }
+    }
     try sparseHandle.truncate(
         atOffset: UInt64(UsageLimits.maximumSessionAggregateBytes + 1)
     )
@@ -668,17 +681,34 @@ func parsesOTLPEnvelope() throws {
     #expect(record.source == "otel-live")
 }
 
-@Test("Официальная HTML-карточка цены разбирается best effort")
-func parsesOfficialPriceCard() throws {
-    let html = """
-    <div>Input</div><div class="text-2xl font-semibold">$5.00</div>
-    <div>Cached input</div><div class="text-2xl font-semibold">$0.50</div>
-    <div>Output</div><div class="text-2xl font-semibold">$30.00</div>
-    """
-    let value = try OfficialPricingCatalog.parsePricing(html)
-    #expect(value.input == 5)
-    #expect(value.cached == 0.5)
-    #expect(value.output == 30)
+@Test("Из официальной таблицы берутся только стандартные цены короткого контекста")
+func parsesOfficialPriceTable() throws {
+    let prices = try OfficialPricingCatalog.parsePricing(pricingTableFixture)
+    #expect(prices.map(\.modelPattern) == Pricing.defaultPrices.map(\.modelPattern))
+    let catalog = Pricing.compiledCatalog(from: prices)
+    let astra = try #require(catalog.price(for: "gpt-6.3-astra"))
+    #expect(astra.inputPerMillion == 9)
+    #expect(astra.cachedInputPerMillion == 0.45)
+    #expect(astra.cacheWritePerMillion == 11.30)
+    #expect(astra.outputPerMillion == 45)
+    #expect(catalog.price(for: "gpt-5.6")?.inputPerMillion == 5)
+    #expect(catalog.price(for: "gpt-6-luna")?.cacheWritePerMillion == 0.125)
+    #expect(catalog.price(for: "other-model") == nil)
+}
+
+@Test("Неполные, неоднозначные и изменённые таблицы отклоняются целиком")
+func rejectsIncompleteOfficialPriceTables() {
+    for changed in [
+        pricingTableFixture.replacingOccurrences(of: "gpt-6.1-sol", with: "missing"),
+        pricingTableFixture.replacingOccurrences(of: "other-model", with: "gpt-6-luna"),
+        pricingTableFixture.replacingOccurrences(of: "$11.30 | $22.50 |", with: "$11.30 |"),
+        pricingTableFixture.replacingOccurrences(of: "Short context output", with: "Long context output"),
+        pricingTableFixture.replacingOccurrences(of: "### Standard", with: "### Fast"),
+    ] {
+        #expect(throws: PricingCatalogError.unexpectedPage) {
+            try OfficialPricingCatalog.parsePricing(changed)
+        }
+    }
 }
 
 @Test("Long context и priority применяются ко всему запросу")

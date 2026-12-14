@@ -761,7 +761,7 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 TextField(
-                    "Например, gpt-5*",
+                    "Например, gpt-6*",
                     text: pricePatternBinding(id: price.id)
                 )
                 .textFieldStyle(.roundedBorder)

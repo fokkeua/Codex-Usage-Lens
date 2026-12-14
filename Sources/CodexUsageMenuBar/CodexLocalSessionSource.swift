@@ -92,6 +92,9 @@ enum CodexLocalSessionSource {
                             UsageLimits.maximumSessionAggregateBytes
                     )
                 }
+                guard fileSize <= UsageLimits.maximumSessionFileBytes else {
+                    throw LocalSessionError.fileTooLarge(maximumBytes: UsageLimits.maximumSessionFileBytes)
+                }
             }
             files.append(url)
         }
@@ -568,6 +571,10 @@ enum CodexLocalSessionSource {
                 maximumBytes: UsageLimits.maximumSessionAggregateBytes
             )
         }
+        guard opened.byteCount <= UsageLimits.maximumSessionFileBytes else {
+            throw LocalSessionError.fileTooLarge(maximumBytes: UsageLimits.maximumSessionFileBytes)
+        }
+        let startBytes = aggregateBytes
         var buffer = Data()
         var isSkippingOversizedLine = false
 
@@ -582,6 +589,9 @@ enum CodexLocalSessionSource {
                 throw LocalSessionError.aggregateTooLarge(
                     maximumBytes: UsageLimits.maximumSessionAggregateBytes
                 )
+            }
+            guard aggregateBytes - startBytes <= UsageLimits.maximumSessionFileBytes else {
+                throw LocalSessionError.fileTooLarge(maximumBytes: UsageLimits.maximumSessionFileBytes)
             }
 
             var unreadChunk = chunk[chunk.startIndex..<chunk.endIndex]
@@ -685,6 +695,7 @@ enum LocalSessionError: LocalizedError {
     case unsafeRoot
     case tooManyEntries(maximum: Int)
     case tooManyFiles(maximum: Int)
+    case fileTooLarge(maximumBytes: Int)
     case aggregateTooLarge(maximumBytes: Int)
     case lineTooLong(maximumBytes: Int)
     case tooManyRecords(maximum: Int)
@@ -699,6 +710,8 @@ enum LocalSessionError: LocalizedError {
             "Каталог session history содержит больше \(maximum) элементов."
         case .tooManyFiles(let maximum):
             "Локальная история содержит больше \(maximum) файлов."
+        case .fileTooLarge(let maximumBytes):
+            "Файл локальной истории превышает предел \(maximumBytes) байт."
         case .aggregateTooLarge(let maximumBytes):
             "Локальная история превышает предел \(maximumBytes) байт."
         case .lineTooLong(let maximumBytes):
